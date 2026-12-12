@@ -1,0 +1,34 @@
+name: Build plugins (macOS)
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+jobs:
+  build:
+    runs-on: macos-14
+    strategy:
+      fail-fast: false
+      matrix:
+        plugin: [Stripper, Impressor, Toaster]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: >
+          cmake -S ${{ matrix.plugin }} -B build
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64"
+          -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15
+      - name: Build
+        run: cmake --build build --config Release -j 4
+      - name: Collect
+        run: |
+          mkdir out
+          for f in $(find build -maxdepth 5 \( -name "*.component" -o -name "*.vst3" \)); do
+            ditto "$f" "out/$(basename "$f")"
+          done
+          ls out
+          cd out && ditto -c -k --keepParent . ../${{ matrix.plugin }}-mac.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.plugin }}-mac
+          path: ${{ matrix.plugin }}-mac.zip
